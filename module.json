@@ -1,0 +1,18 @@
+{
+    "name": "attendance",
+    "title": {
+        "id": "Presensi Mandiri",
+        "en": "Self Check-in Attendance",
+        "ar": "تسجيل الحضور الذاتي"
+    },
+    "description": {
+        "id": "Presensi mandiri dengan kode atau QR yang dibuka pengajar: kode berganti berkala, batas lokasi opsional, hitungan hadir langsung",
+        "en": "Self check-in attendance by a code or QR the host opens: optional rotating code, optional location limit, live head count",
+        "ar": "تسجيل الحضور الذاتي برمز أو رمز QR يفتحه المضيف: رمز متغير اختياري، وحد للموقع اختياري، وعدد الحاضرين مباشرة"
+    },
+    "version": "0.1.0",
+    "requires": {
+        "core": "^0.1"
+    },
+    "provider": "Digitalku\\Modules\\Attendance\\AttendanceServiceProvider"
+}
