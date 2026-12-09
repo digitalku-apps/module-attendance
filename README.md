@@ -1,28 +1,28 @@
-# Module Attendance (Presensi mandiri)
+# Module Attendance (self check-in)
 
-Presensi mandiri dengan **kode atau QR** yang dibuka pengajar (host). Generik: modul tidak tahu apa itu
-"pertemuan", "kelas" atau "mahasiswa" — aplikasi mendaftarkan **sumber presensi** (`AttendanceSource`)
-yang menjawab siapa boleh membuka sesi, siapa boleh presensi, dan menulis catatan kehadirannya sendiri.
-Dipakai oleh app-siakad-kampus (pertemuan kuliah) dan nanti app-siakad-sekolah.
+Self check-in with a **code or QR** opened by the instructor (host). It is generic: the module does not know what a
+"meeting", "class" or "student" is — the application registers an **attendance source** (`AttendanceSource`)
+that answers who may open a session, who may check in, and writes its own attendance record.
+Used by app-siakad-kampus (lecture meetings) and later app-siakad-sekolah.
 
-## Fitur
+## Features
 
-- **Host** (komponen Livewire yang ditanam aplikasi di halaman pertemuannya): buka sesi (lama menit),
-  kode besar 6 karakter + **QR** (berisi tautan presensi dengan kodenya), hitung mundur, jumlah hadir
-  langsung `12 / 30` (poll), daftar nama, perpanjang, tutup, layar penuh untuk proyektor.
-- **Kode berganti berkala** (opsional): kode & QR berganti tiap N detik agar foto QR tidak bisa dibagikan;
-  kode periode sebelumnya masih diterima (toleransi jaringan / poll).
-- **Batas lokasi** (opsional): lokasi browser host saat membuka sesi + radius; peserta di luar radius
-  ditolak (haversine). Lokasi peserta hanya diminta bila sesi memerlukannya.
-- **Peserta**: halaman **Presensi mandiri** (isi kode) dan tautan QR `…/c/{kode}` (setelah login langsung
-  tampil sesi yang dituju, satu ketukan "Saya hadir"). Ramah ponsel, RTL benar.
-- Sesi tertutup otomatis saat `closes_at` lewat (diperiksa saat dibaca, tanpa scheduler). Host bisa
-  menutup lebih awal. `onClose` opsional dipanggil sekali (mis. tandai yang belum hadir sebagai alpa).
-- Keamanan: waktu selalu dari server; host hanya yang lolos `canHost`; presensi hanya pengguna login dengan
-  izin; batas 10 percobaan/menit per pengguna+IP; perbandingan kode `hash_equals`; satu presensi per
-  pengguna per sesi (unique index, aman terhadap balapan); buka/perpanjang/tutup tercatat di audit log.
+- **Host** (a Livewire component the application embeds in its meeting page): open a session (length in minutes),
+  a large 6-character code + a **QR** (containing a check-in link with the code), a countdown, a live count of those present
+  `12 / 30` (polling), a list of names, extend, close, and full screen for a projector.
+- **A rotating code** (optional): the code & QR change every N seconds so a photo of the QR cannot be shared;
+  the previous period's code is still accepted (network/poll tolerance).
+- **A location limit** (optional): the host browser's location when opening the session + a radius; participants outside the radius
+  are rejected (haversine). A participant's location is only requested when the session needs it.
+- **Participants**: the **Self check-in** page (enter the code) and the QR link `…/c/{code}` (after signing in it shows
+  the target session straight away, one tap "I am present"). Phone-friendly, correct RTL.
+- A session closes automatically once `closes_at` has passed (checked when read, no scheduler needed). The host can
+  close it earlier. An optional `onClose` is called once (e.g. mark those who have not checked in as absent).
+- Security: time always comes from the server; only those who pass `canHost` can host; only signed-in users with
+  the permission can check in; a limit of 10 attempts/minute per user+IP; code comparison with `hash_equals`; one check-in per
+  user per session (a unique index, safe against races); open/extend/close are recorded in the audit log.
 
-## Mendaftarkan sumber (di aplikasi)
+## Registering a source (in the application)
 
 ```php
 use Digitalku\Modules\Attendance\AttendanceRegistry;
@@ -31,17 +31,17 @@ public function boot(): void
 {
     app(AttendanceRegistry::class)
         ->source('siakad.pertemuan', PertemuanSource::class)
-        // opsional: letak menu "Presensi mandiri", atau sembunyikan (visible: false)
+        // optional: where the "Self check-in" menu goes, or hide it (visible: false)
         ->menu(group: 'siakad-saya', order: 25, when: fn ($user) => $user->mahasiswa()->exists());
 }
 ```
 
-Contoh sumber untuk model "pertemuan" (meeting):
+An example source for a "pertemuan" (meeting) model:
 
 ```php
 use Digitalku\Modules\Attendance\Contracts\AttendanceSource;
-use Digitalku\Modules\Attendance\Contracts\ClosesAttendance;      // opsional
-use Digitalku\Modules\Attendance\Contracts\DescribesParticipants; // opsional
+use Digitalku\Modules\Attendance\Contracts\ClosesAttendance;      // optional
+use Digitalku\Modules\Attendance\Contracts\DescribesParticipants; // optional
 use Digitalku\Modules\Attendance\Models\AttendanceSession;
 use Illuminate\Contracts\Auth\Authenticatable;
 
@@ -58,25 +58,25 @@ class PertemuanSource implements AttendanceSource, ClosesAttendance, DescribesPa
     {
         $p = Pertemuan::with('kelas')->findOrFail($subjectId);
 
-        return "{$p->kelas->label()} · Pertemuan {$p->ke}";
+        return "{$p->kelas->label()} · Meeting {$p->ke}";
     }
 
     public function canCheckIn(Authenticatable $user, string $subjectId): bool|string
     {
         $mhs = Mahasiswa::where('user_id', $user->getAuthIdentifier())->first();
         if ($mhs === null || ! Kehadiran::peserta(Pertemuan::findOrFail($subjectId)->kelas)->contains($mhs)) {
-            return false;                       // pesan bawaan "tidak terdaftar"
+            return false;                       // the default "not registered" message
         }
 
-        return $mhs->status === 'aktif' ?: 'Status Anda tidak aktif.'; // string = alasan untuk pengguna
+        return $mhs->status === 'aktif' ?: 'Your status is not active.'; // a string = the reason shown to the user
     }
 
     public function checkIn(Authenticatable $user, string $subjectId, AttendanceSession $session): void
     {
         $mhs = Mahasiswa::where('user_id', $user->getAuthIdentifier())->firstOrFail();
-        Presensi::updateOrCreate(                // idempoten
+        Presensi::updateOrCreate(                // idempotent
             ['pertemuan_id' => (int) $subjectId, 'mahasiswa_id' => $mhs->id],
-            ['status' => 'hadir', 'keterangan' => 'Presensi mandiri'],
+            ['status' => 'hadir', 'keterangan' => 'Self check-in'],
         );
     }
 
@@ -87,7 +87,7 @@ class PertemuanSource implements AttendanceSource, ClosesAttendance, DescribesPa
 
     public function onClose(AttendanceSession $session): void
     {
-        // Mis. biarkan, atau tandai yang belum presensi sebagai alpa.
+        // E.g. leave it, or mark those who have not checked in as absent.
     }
 
     public function participantLabel(Authenticatable $user, string $subjectId): string
@@ -99,13 +99,13 @@ class PertemuanSource implements AttendanceSource, ClosesAttendance, DescribesPa
 }
 ```
 
-Tanam panel host di halaman pertemuan (hanya tampil untuk yang lolos `canHost` + izin host):
+Embed the host panel in the meeting page (shown only to those who pass `canHost` + the host permission):
 
 ```blade
 <livewire:dk-attendance-host source="siakad.pertemuan" :subject="$pertemuan->id" />
 ```
 
-Berikan izin ke peran aplikasi (Super Admin otomatis dapat `attendance.*`):
+Give permissions to the application's roles (the Super Admin automatically gets `attendance.*`):
 
 ```php
 $permissions->grant('dosen', ['attendance.sessions.host'])
@@ -117,28 +117,28 @@ $permissions->grant('dosen', ['attendance.sessions.host'])
 
 | | |
 |---|---|
-| Kontrak | `Contracts\AttendanceSource` (wajib), `Contracts\ClosesAttendance`, `Contracts\DescribesParticipants` (opsional) |
+| Contracts | `Contracts\AttendanceSource` (required), `Contracts\ClosesAttendance`, `Contracts\DescribesParticipants` (optional) |
 | Registry | `AttendanceRegistry::source(string $key, class-string\|AttendanceSource)`, `menu(?group, ?order, ?when, visible)` |
-| Layanan | `Attendance`: `open()`, `extend()`, `close()`, `current()`, `codeFor()`, `match()`, `checkIn()`, `participants()`, `count()` |
+| Service | `Attendance`: `open()`, `extend()`, `close()`, `current()`, `codeFor()`, `match()`, `checkIn()`, `participants()`, `count()` |
 | Livewire | `dk-attendance-host` — props `source` (string), `subject` (string\|int) |
-| Rute | `dk.attendance.admin.index` (GET `/admin/attendance`), `dk.attendance.admin.code` (GET `/admin/attendance/c/{code}`), `dk.attendance.admin.store` (POST, throttle `dk-attendance-checkin`) |
-| Izin | `attendance.sessions.checkin`, `attendance.sessions.host`, `attendance.sessions.settings` |
-| Pengaturan | `attendance.defaults.duration` (15), `.rotate_seconds` (0 = mati, min 10), `.geofence` (false), `.radius` (100) |
-| Tabel | `dk_attendance_sessions`, `dk_attendance_checkins` |
+| Routes | `dk.attendance.admin.index` (GET `/admin/attendance`), `dk.attendance.admin.code` (GET `/admin/attendance/c/{code}`), `dk.attendance.admin.store` (POST, throttle `dk-attendance-checkin`) |
+| Permissions | `attendance.sessions.checkin`, `attendance.sessions.host`, `attendance.sessions.settings` |
+| Settings | `attendance.defaults.duration` (15), `.rotate_seconds` (0 = off, min 10), `.geofence` (false), `.radius` (100) |
+| Tables | `dk_attendance_sessions`, `dk_attendance_checkins` |
 
-## Catatan desain
+## Design notes
 
-- Rute peserta ada di `routes/admin.php` (panel `/admin`, layout admin core), karena mahasiswa/siswa di
-  aplikasi Digitalku memakai panel yang sama (menu "Saya"); otomatis mendapat `auth`, locale dan gerbang 2FA.
-  Dari QR tanpa login → halaman login → kembali ke tautan QR.
-- Izin memakai format core `{grup}.{resource}.{aksi}`, maka `attendance.sessions.*` (bukan `attendance.checkin`).
-- Sesi memakai `id` bigint + kolom `ulid` publik: audit log core memakai morph bigint.
-- Kode tetap: unik di antara sesi yang masih terbuka (boleh dipakai ulang setelah tutup). Kode berganti:
-  HMAC(rahasia sesi + APP_KEY, periode) → tidak disimpan, kolom `code` null.
-- Modul mencatat log presensinya sendiri (`dk_attendance_checkins`: waktu, IP, hash user agent, lokasi &
-  jarak bila geofence) untuk hitungan host; catatan kehadiran resmi tetap ditulis aplikasi lewat `checkIn()`.
+- The participant routes are in `routes/admin.php` (the `/admin` panel, core's admin layout), because students/pupils in
+  Digitalku apps use the same panel (the "Me" menu); they automatically get `auth`, locale and the 2FA gate.
+  From a QR without being signed in → the login page → back to the QR link.
+- Permissions use core's `{group}.{resource}.{action}` format, hence `attendance.sessions.*` (not `attendance.checkin`).
+- A session uses a bigint `id` + a public `ulid` column: core's audit log uses a bigint morph.
+- A fixed code: unique among sessions that are still open (it may be reused after closing). A rotating code:
+  HMAC(session secret + APP_KEY, period) → not stored, the `code` column is null.
+- The module records its own check-in log (`dk_attendance_checkins`: time, IP, a user-agent hash, location &
+  distance when geofenced) for the host's count; the official attendance record is still written by the application through `checkIn()`.
 
-## Pengembangan
+## Development
 
 ```bash
 composer install
